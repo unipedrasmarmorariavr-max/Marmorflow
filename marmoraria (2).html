@@ -1038,13 +1038,17 @@ function toggleFiltroAv() {
     style="position:fixed;top:16px;right:72px;background:rgba(255,255,255,0.15);border:none;color:white;font-size:14px;font-weight:600;padding:0 16px;height:44px;border-radius:22px;cursor:pointer;display:none;align-items:center;gap:6px;">
     🖨️ Imprimir
   </button>
+  <button onclick="event.stopPropagation();baixarFotoLightbox()" id="lightbox-download-btn"
+    style="position:fixed;top:16px;right:200px;background:rgba(255,255,255,0.15);border:none;color:white;font-size:14px;font-weight:600;padding:0 16px;height:44px;border-radius:22px;cursor:pointer;display:none;align-items:center;gap:6px;">
+    ⬇️ Baixar JPEG
+  </button>
   <img id="lightbox-img" src="" alt="" oncontextmenu="return false;">
 </div>
 
 <div class="notif" id="notif"></div>
 
 <script>
-const MF_VERSAO = '18/11 · v7.8 (fotos automático)'; // conferir em cada aparelho se já está com o arquivo novo
+const MF_VERSAO = '09/12 · v8.0 (baixar fotos JPEG)'; // conferir em cada aparelho se já está com o arquivo novo
 // Código curto deste aparelho/navegador (ex.: #A3F9). Fica guardado no navegador e aparece na lateral do
 // sistema, nos erros registrados e em cada orçamento gravado — assim sabemos QUAL aparelho fez o quê.
 function mfAparelho() {
@@ -5135,6 +5139,33 @@ function openLightbox(src) {
   // Mostra botão de imprimir só para Dono e Comercial
   const btn = document.getElementById('lightbox-print-btn');
   if (btn) btn.style.display = (currentUser==='dono'||currentUser==='comercial') ? 'flex' : 'none';
+  // Baixar JPEG: equipe interna (nunca na visão do cliente)
+  const btnD = document.getElementById('lightbox-download-btn');
+  if (btnD) btnD.style.display = (['dono','comercial','medidor','producao','financeiro'].indexOf(currentUser) >= 0) ? 'flex' : 'none';
+}
+// Baixa a foto aberta no visualizador como arquivo .jpg (converte se for PNG/WebP).
+async function baixarFotoLightbox() {
+  const src = document.getElementById('lightbox-img').src;
+  if (!src) return;
+  try {
+    let blob;
+    if (src.indexOf('data:') === 0) { blob = await (await fetch(src)).blob(); }
+    else { const resp = await fetch(src); if (!resp.ok) throw new Error('HTTP ' + resp.status); blob = await resp.blob(); }
+    if (blob.type !== 'image/jpeg') {
+      const bmp = await createImageBitmap(blob);
+      const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(bmp, 0, 0);
+      blob = await new Promise(function(res, rej) { cv.toBlob(function(b) { b ? res(b) : rej(new Error('falha ao converter')); }, 'image/jpeg', 0.92); });
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const quem = (window._lightboxNome || 'foto').replace(/[^\w\-]+/g, '_');
+    a.href = url; a.download = quem + '_' + new Date().toISOString().slice(0,19).replace(/[-:T]/g,'') + '.jpg';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function() { URL.revokeObjectURL(url); }, 4000);
+  } catch(e) {
+    showNotif('Não consegui baixar a foto: ' + (e && e.message ? e.message : e), 'error');
+  }
 }
 function closeLightbox() {
   document.getElementById('lightbox').classList.remove('open');
